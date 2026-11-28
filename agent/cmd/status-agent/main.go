@@ -160,7 +160,7 @@ func collectAndPush(
 func main() {
 	cfg := loadConfig()
 	if cfg.ClusterName == "" {
-		log.Fatal("CLUSTER_NAME is required (e.g. DE, JP1, JP2, US)")
+		log.Fatal("CLUSTER_NAME is required (e.g. DE, JP1, US, US2)")
 	}
 	if cfg.ClusterToken == "" {
 		log.Fatal("CLUSTER_TOKEN is required")

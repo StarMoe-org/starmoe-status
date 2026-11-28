@@ -737,14 +737,18 @@ func (s *Server) buildAdminNodes(ctx context.Context, monitors []store.MonitorRo
 	if err != nil {
 		return nil, err
 	}
+	// One node card per agent_node monitor, in monitors.yaml order.
 	nodeStates := make(map[string]string)
+	var clusters []string
 	for _, m := range monitors {
 		if m.Kind == protocol.KindAgentNode && m.Cluster != "" {
+			if _, seen := nodeStates[m.Cluster]; !seen {
+				clusters = append(clusters, m.Cluster)
+			}
 			nodeStates[m.Cluster] = m.CurrentState
 		}
 	}
 
-	clusters := []string{"DE", "JP1", "JP2", "US"}
 	out := make([]protocol.AdminNodeOverview, 0, len(clusters))
 	for _, c := range clusters {
 		state := nodeStates[c]

@@ -52,7 +52,7 @@ func setupTestServer(t *testing.T) (*httptest.Server, *store.Store, *alert.Engin
 			{ID: "pjsk-servers", Name: "游戏数据服务", GroupKey: "moesekai", Kind: protocol.KindAgentDeep, Cluster: "US", Visibility: "public", Severity: "P0", SortOrder: 1},
 			{ID: "infra-us", Name: "美国节点", GroupKey: "infra", Kind: protocol.KindAgentNode, Cluster: "US", Visibility: "public", Severity: "P0", SortOrder: 2},
 			{ID: "internal-sll", Name: "sll.star.moe (swp-server)", GroupKey: "internal", Kind: protocol.KindHTTP, Cluster: "DE", Visibility: "internal", Severity: "P1", SortOrder: 3},
-			{ID: "internal-bili", Name: "bili.pjsk.moe (moe-bili-sync)", GroupKey: "internal", Kind: protocol.KindHTTP, Cluster: "JP2", Visibility: "internal", Severity: "P1", SortOrder: 4},
+			{ID: "internal-bili", Name: "bili.pjsk.moe (moe-bili-sync)", GroupKey: "internal", Kind: protocol.KindHTTP, Cluster: "US2", Visibility: "internal", Severity: "P1", SortOrder: 4},
 		},
 	}
 	if err := st.SyncMonitors(ctx, cfg.Monitors); err != nil {
@@ -246,6 +246,10 @@ func TestBotSSEAndAdminEndpoints(t *testing.T) {
 	}
 	if !ov.BotOnline || len(ov.Monitors) != 4 {
 		t.Fatalf("expected bot online & 4 monitors in admin overview, got online=%v mons=%d", ov.BotOnline, len(ov.Monitors))
+	}
+
+	if len(ov.Nodes) != 1 || ov.Nodes[0].Cluster != "US" {
+		t.Fatalf("expected one node card per agent_node monitor, got %+v", ov.Nodes)
 	}
 
 	// Create incident

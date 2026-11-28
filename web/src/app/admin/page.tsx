@@ -437,7 +437,7 @@ export default function AdminPage() {
               </span>
             </div>
             <p className="text-xs text-[var(--text-muted)] mt-1">
-              4 节点资源水位、异常 Pod、ArgoCD 同步、Sekai 五服会话与公告/告警管理
+              各节点资源水位、异常 Pod、ArgoCD 同步、Sekai 五服会话与公告/告警管理
             </p>
           </div>
 
@@ -606,7 +606,7 @@ export default function AdminPage() {
               <div className="flex items-center justify-between px-1">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
                   <Cpu className="w-4 h-4 text-[var(--brand)]" />
-                  4 节点实时资源水位（DE / JP1 / JP2 / US）
+                  {overview.nodes.length} 节点实时资源水位（{overview.nodes.map((node) => node.cluster).join(" / ")}）
                 </div>
                 <span className="text-xs text-[var(--text-muted)] tabular-nums">
                   数据时间：{formatRelativeTime(overview.updated_at)}

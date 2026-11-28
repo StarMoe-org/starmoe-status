@@ -6,7 +6,7 @@
 
 ## 1. 目标与边界
 
-StarMoe Status（`status.star.moe`）是 StarMoe 的**独立状态页、全栈健康监测中心与主动告警平台**，部署于独立 AWS Lightsail 节点，与 DE / JP1 / JP2 / US 四台业务服务器彻底隔离。
+StarMoe Status（`status.star.moe`）是 StarMoe 的**独立状态页、全栈健康监测中心与主动告警平台**，部署于独立 AWS Lightsail 节点，与 DE / JP1 / US / US2 四台业务服务器彻底隔离。
 
 ### 负责范围
 - **公开状态页（`/`、`/incidents`）**：按产品线（StarMoe 平台、MoeSekai、MoeNotes）向玩家透明展示实时可用性、90 天可用率色块、近 24h 响应延迟、双线路（国内 EdgeOne / 海外 Cloudflare）状态、Sekai 五服子状态摘要、以及故障公告（Incident）与计划维护（Maintenance）时间线。
@@ -29,7 +29,7 @@ StarMoe Status（`status.star.moe`）是 StarMoe 的**独立状态页、全栈�
 | 独立托管节点 | **AWS Lightsail**（Debian + Caddy + systemd，**不安装 k3s**，保持极简单机堡垒） |
 | 服务端技术栈 | **Go**（`net/http` + SQLite WAL 单文件存储 + `embed.FS` 内嵌静态前端），与 `starmoe-connect` 同构 |
 | 前端技术栈 | **Next.js（静态导出 `output: 'export'`）+ React 19 + Tailwind CSS 4**，构建产物打包进 Go 单二进制 |
-| 集群采集 Agent | 极简 Go 程序 `starmoe-status-agent`，同仓库构建并共享协议类型；推送至 GHCR，由 ArgoCD 经 `infra/platform/status-agent/` 统一下发至 DE / JP1 / JP2 / US |
+| 集群采集 Agent | 极简 Go 程序 `starmoe-status-agent`，同仓库构建并共享协议类型；推送至 GHCR，由 ArgoCD 经 `infra/platform/status-agent/` 统一下发至 DE / JP1 / US / US2 |
 | 管理员认证 | **Cloudflare Access** 保护 `/admin` 与 `/api/admin/*`（彻底脱离 DE `login.star.moe` 与 US `passport.star.moe` 故障域） |
 | 边缘抗大流量 | Cloudflare Cache Rule 缓存 `/api/v1/summary` 30 秒，防止主站大故障时玩家高频刷新压垮 Lightsail |
 | QQ 群告警 | **走 `moebot` 插件**：`starmoe-status` 提供鉴权 SSE 实时事件流 + cursor 补拉 + 状态查询 API，`moebot` 插件主动连接（无需为 `moebot` 暴露公网入站端口）；同时保留可选 HMAC Webhook |
@@ -146,7 +146,7 @@ starmoe-status/
 | | `pjsk-storage-cn` | 游戏资源分发（国内加速线） | `GET https://storage.exmeaning.com/trees/jp/storage` → `200` | DE (`dev`) | P0 |
 | | `pjsk-storage-global` | 游戏资源分发（海外线路） | `GET https://storage.pjsk.moe/trees/jp/storage` → `200` | DE (`dev`) | P0 |
 | | `pjsk-assets-extra` | 扩展静态资源 & Hub | `HEAD https://moe.exmeaning.com/data/music_meta/music_metas.json` + `assets.pjsk.moe` 校验 | US / DE | P1 |
-| | `pjsk-metadata` | 游戏元数据与自动同步 | `GET https://metadata.pjsk.moe/health`（及 `metadata.exmeaning.com`）+ 聚合 JP2/US `masterdata-sync` 同步健康 | DE / JP2 / US | P1 |
+| | `pjsk-metadata` | 游戏元数据与自动同步 | `GET https://metadata.pjsk.moe/health`（及 `metadata.exmeaning.com`）+ 聚合 US2/US `masterdata-sync` 同步健康 | DE / US / US2 | P1 |
 | | `pjsk-story-search` | 剧情全文搜索 (`story-search.pjsk.moe`) | `GET https://story-search.pjsk.moe/healthz` → `ok && ready` | DE | P1 |
 | | `pjsk-translation` | 剧情翻译服务 (`translation.exmeaning.com`) | `GET https://translation.exmeaning.com/readyz` → `200` | DE | P1 |
 | **MoeNotes (bdon)** | `bdon-web` | MoeNotes 主站 (`bdon.moe`) | `GET https://bdon.moe/` → `200` | JP1 | P0 |
@@ -154,30 +154,28 @@ starmoe-status/
 | | `bdon-ranking` | 排行榜 API (`api.bdon.moe`) | 待补 1 个公开只读 GET 路径（或加 `/healthz`），上线前先由 US Agent 监控 Pod 兜底 | US | P1 |
 | | `bdon-room` | 车牌 / 房间 (`room.bdon.moe`) | 待补 1 个公开只读 GET/WS 路径（或加 `/healthz`），上线前先由 JP1 Agent 监控 Pod 兜底 | JP1 | P1 |
 | | `bdon-assets` | 资源与元数据 | `GET https://assets.bdon.moe/health` + `https://metadata.bdon.moe/healthz` + `storage.bdon.moe` 探活 | JP1 / DE | P1 |
-| **基础设施摘要（脱敏）** | `infra-de` / `infra-jp1` / `infra-jp2` / `infra-us` | 德国 / 日本一 / 日本二 / 美国节点 | 仅映射为 `正常 / 负载偏高 / 异常`，**隐藏 IP、主机名与容量数值** | 对应节点 | P0 |
+| **基础设施摘要（脱敏）** | `infra-de` / `infra-jp1` / `infra-us` / `infra-us2` | 德国 / 日本一 / 美国 / 美国二节点 | 仅映射为 `正常 / 负载偏高 / 异常`，**隐藏 IP、主机名与容量数值** | 对应节点 | P0 |
 
 ### 4.2 仅内部监控与告警清单（`visibility: internal`，仅 `/admin` 与 QQ/邮件告警）
 
 | 类别 | 监控项 | 探测方式 | 归属节点 | 级别 |
 |---|---|---|---|---|
 | **内部业务站点** | `sll.star.moe` (`swp-server`) | `GET https://sll.star.moe/api/health` → `200` | DE | P1 |
-| | `bili.pjsk.moe` (`moe-bili-sync`) | `GET https://bili.pjsk.moe/` → `200` | JP2 | P1 |
+| | `bili.pjsk.moe` (`moe-bili-sync`) | `GET https://bili.pjsk.moe/` → `200` | US2 | P1 |
 | **上游与代理明细** | `moe-sekai-api-derm` 五服会话明细 | US Agent 读 `/health`：`active_sessions`、`last_login_error` | US | P0 / P1 |
 | | `vpngate-proxy` (`cn`/`kr`/`tw`/`rotator`) | US Agent 检 `vpngate-proxy` 命名空间 4 Pod 状态 | US | P1 |
-| **内部构建与同步** | `moesekai-masterdata-sync` (`jp`/`en`) | JP2 Agent 读 `/healthz`：`consecutiveFailures`、`lastSuccess` | JP2 | P1 |
+| **内部构建与同步** | `moesekai-masterdata-sync` (`jp`/`en`) | US2 Agent 读 `/healthz`：`consecutiveFailures`、`lastSuccess` | US2 | P1 |
 | | `moesekai-masterdata-sync-cn` (`cn`) | US Agent 读 `/healthz`：`consecutiveFailures`、`lastSuccess` | US | P1 |
-| | `pjsk-meta-builder` | JP2 Agent 读 `/healthz`：`status`、`selfTest.failed` | JP2 | P1 |
+| | `pjsk-meta-builder` | US2 Agent 读 `/healthz`：`status`、`selfTest.failed` | US2 | P1 |
 | | `dev/sekai-serve` & `dev/sekai-watch` | DE Agent 检 `dev` 命名空间 Pod 存活 | DE | P0 / P1 |
-| | `pot-provider` (`:4416/ping`) & `rsshub` (`:1200` TCP) | JP2 Agent 内部探测 | JP2 | P2 |
+| | `pot-provider` (`:4416/ping`) & `rsshub` (`:1200` TCP) | US2 Agent 内部探测 | US2 | P2 |
 | **平台控制面** | `ci.star.moe`、`login.star.moe`、`zeabur-*.star.moe`、`passport-admin.star.moe` | 外部 HTTPS 状态码探测（允许 `302`/`401` 视作服务存活） | DE / 各节点 / US | P1 |
 | | ArgoCD 28 个 `Application` | DE Agent 只读查询 `argocd` 命名空间 `applications.argoproj.io` | DE | P1 |
 | **底层中间件与宿主机** | SeaweedFS `:9333/cluster/healthz` + `/mnt/extra-storage` 挂载校验 | DE Agent 内部检查（防 `nofail` 重启掉挂载写爆根盘） | DE | P0 |
-| | PostgreSQL (JP2/US) & Redis (JP2/US) | Agent 检 Pod 存活 + 本地 TCP 连通 | JP2 / US | P0 |
+| | PostgreSQL & Redis (US) | Agent 检 Pod 存活 + 本地 TCP 连通 | US | P0 |
 | | 4 节点 CPU / 内存 / 磁盘水位 + 异常 Pod + 证书临期 | Agent 读 `vm.monitoring:8428` 与 k8s API | 全 4 节点 | P0 / P1 / P2 |
 
 ### 4.3 显式排除名单（避免历史遗留产生误报）
-- JP2 `default/py313-test`（历史崩溃测试 Pod）
-- JP2 `apps/moe-ranking-hub-next`、`apps/moe-sekai-api`、`apps/mysekai-housing-ranking-api`（已缩容 `0/0` 的迁移前遗留对象）
 - DE `apps/rip-trigger`（`0/0`）、`apps/ci-relay`（待下线过渡组件）
 - 全部命名空间内 `phase == Succeeded`（`Completed`）的一次性 Job Pod（如 `apps/sw-vacuum-*`）
 
@@ -222,7 +220,7 @@ rules:
 
 ### 5.3 心跳上报协议
 - **端点**：`POST https://status.star.moe/api/ingest/heartbeat`
-- **认证**：`Authorization: Bearer <per-cluster-token>`（DE / JP1 / JP2 / US 各自独立 Token，存于各集群 SOPS 加密 Secret，服务端仅存 SHA-256 哈希）。
+- **认证**：`Authorization: Bearer <per-cluster-token>`（DE / JP1 / US / US2 各自独立 Token，存于各集群 SOPS 加密 Secret，服务端仅存 SHA-256 哈希）。
 - **Payload 摘要**：包含 `cluster`、`timestamp`、`host_metrics`（CPU/Mem/Disks/Mounts）、`node_conditions`、`unhealthy_pods`、`expiring_certs`、`argocd_unhealthy`、`deep_checks`（各内部结构化健康结果），**不包含任何 IP 或敏感环境变量**。
 
 ---
@@ -238,7 +236,7 @@ CREATE TABLE monitors (
   name TEXT NOT NULL,
   group_key TEXT NOT NULL,           -- platform | moesekai | moenotes | infra | internal
   kind TEXT NOT NULL,                -- http | tls | tcp | agent_node | agent_deep
-  cluster TEXT,                      -- DE | JP1 | JP2 | US | NULL
+  cluster TEXT,                      -- DE | JP1 | US | US2 | NULL
   visibility TEXT NOT NULL,          -- public | internal
   severity TEXT NOT NULL,            -- P0 | P1 | P2
   current_state TEXT NOT NULL DEFAULT 'unknown', -- up | degraded | down | maintenance | unknown
@@ -280,7 +278,7 @@ CREATE TABLE uptime_buckets (
 -- 4. 4 集群心跳快照（实时展示 + 保留 7 天水位历史供 /admin 画曲线）
 CREATE TABLE node_heartbeats (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  cluster TEXT NOT NULL,             -- DE | JP1 | JP2 | US
+  cluster TEXT NOT NULL,             -- DE | JP1 | US | US2
   cpu_load1 REAL,
   mem_used_pct REAL,
   swap_used_pct REAL,
@@ -357,7 +355,7 @@ CREATE TABLE alert_deliveries (
    - **断线不丢消息**：若 `moebot` 重启或网络波动，重连时自动带上 `after_id`，`starmoe-status` 通过 `GET /api/bot/events?after_id=...` 补发断线期间遗漏的未抑制告警（超过 30 分钟的旧告警自动合并为一条摘要防刷屏）。
 2. **QQ 群主动查询指令**（插件顺手提供，运维体验极佳）：
    - `/status` → 调用 `GET /api/bot/summary`，回复全站概览与当前异常项；
-   - `/status 节点` → 回复 DE / JP1 / JP2 / US 四节点 CPU/内存/磁盘水位与异常 Pod；
+   - `/status 节点` → 回复 DE / JP1 / US / US2 四节点 CPU/内存/磁盘水位与异常 Pod；
    - `/status 五服` → 回复 Sekai `jp`/`cn`/`tw`/`kr`/`en` 有效会话数与 Masterdata 同步版本。
 3. **控制台可配项（`Manifest.Settings`）**：
    - `status_url`（默认 `https://status.star.moe`）
@@ -419,7 +417,7 @@ CREATE TABLE alert_deliveries (
 - 在你建好的 Lightsail 服务器完成 Caddy + systemd + Cloudflare DNS/缓存/Access 上线。
 
 ### M2：4 节点 `starmoe-status-agent` + `/admin` 运维台 + 公告系统
-- 完成 Go `starmoe-status-agent`（VictoriaMetrics + k8s 只读 + DE/JP1/JP2/US 特化深层健康采集），产出 `infra/platform/status-agent/` ArgoCD 清单并铺到 4 台服务器。
+- 完成 Go `starmoe-status-agent`（VictoriaMetrics + k8s 只读 + DE/JP1/US/US2 特化深层健康采集），产出 `infra/platform/status-agent/` ArgoCD 清单并铺到 4 台服务器。
 - 上线集群心跳死信检测 + 拓扑依赖抑制。
 - 上线 Cloudflare Access 保护的 `/admin` 内部运维台（4 节点实时水位、异常 Pod、五服会话明细、ArgoCD 状态、Incident/Maintenance 发布与自动静默）。
 
