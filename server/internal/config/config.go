@@ -18,7 +18,8 @@ type Config struct {
 	MonitorsConfig string
 	PublicBaseURL  string
 
-	// ClusterTokenHashes maps cluster name (DE, JP1, JP2, US) -> 32-byte SHA-256 digest.
+	// ClusterTokenHashes maps cluster name (e.g. DE, US2) -> 32-byte SHA-256 digest.
+	// Clusters are discovered from CLUSTER_TOKEN_<CLUSTER> environment variables.
 	ClusterTokenHashes map[string][32]byte
 	BotTokenHash       *[32]byte
 
@@ -91,6 +92,9 @@ type MonitorConfig struct {
 	SortOrder      int              `yaml:"sort_order"`
 }
 
+// clusterTokenPrefix prefixes the per-cluster agent ingestion token variables.
+const clusterTokenPrefix = "CLUSTER_TOKEN_"
+
 // Load reads environment variables and parses the monitors YAML file.
 func Load() (*Config, error) {
 	cfg := &Config{
@@ -121,14 +125,23 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("invalid EMAIL_POLICY %q (expected off, fallback, or p0_always)", cfg.EmailPolicy)
 	}
 
-	for _, cluster := range []string{"DE", "JP1", "JP2", "US"} {
-		if raw := strings.TrimSpace(os.Getenv("CLUSTER_TOKEN_" + cluster)); raw != "" {
-			h, err := ParseTokenHash(raw)
-			if err != nil {
-				return nil, fmt.Errorf("CLUSTER_TOKEN_%s: %w", cluster, err)
-			}
-			cfg.ClusterTokenHashes[cluster] = h
+	for _, kv := range os.Environ() {
+		key, val, _ := strings.Cut(kv, "=")
+		cluster, ok := strings.CutPrefix(key, clusterTokenPrefix)
+		raw := strings.TrimSpace(val)
+		if !ok || cluster == "" || raw == "" {
+			continue
 		}
+		// Heartbeats are matched on the upper-cased cluster name, so any other
+		// spelling could never authenticate.
+		if cluster != strings.ToUpper(cluster) {
+			return nil, fmt.Errorf("%s: cluster name must be upper case", key)
+		}
+		h, err := ParseTokenHash(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", key, err)
+		}
+		cfg.ClusterTokenHashes[cluster] = h
 	}
 
 	if raw := strings.TrimSpace(os.Getenv("BOT_TOKEN")); raw != "" {

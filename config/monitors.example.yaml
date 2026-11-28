@@ -300,19 +300,19 @@ monitors:
     visibility: public
     severity: P0
 
-  - id: infra-jp2
-    name: 日本二节点
-    group_key: infra
-    kind: agent_node
-    cluster: JP2
-    visibility: public
-    severity: P0
-
   - id: infra-us
     name: 美国节点
     group_key: infra
     kind: agent_node
     cluster: US
+    visibility: public
+    severity: P0
+
+  - id: infra-us2
+    name: 美国二节点
+    group_key: infra
+    kind: agent_node
+    cluster: US2
     visibility: public
     severity: P0
 
@@ -334,7 +334,7 @@ monitors:
     name: bili.pjsk.moe (moe-bili-sync)
     group_key: internal
     kind: http
-    cluster: JP2
+    cluster: US2
     visibility: internal
     severity: P1
     url: https://bili.pjsk.moe/
@@ -382,11 +382,11 @@ monitors:
     timeout_sec: 10
     interval_sec: 60
 
-  - id: internal-masterdata-sync-jp2
+  - id: internal-masterdata-sync-us2
     name: moesekai-masterdata-sync (JP/EN)
     group_key: internal
     kind: agent_deep
-    cluster: JP2
+    cluster: US2
     visibility: internal
     severity: P1
 
@@ -402,7 +402,7 @@ monitors:
     name: pjsk-meta-builder
     group_key: internal
     kind: agent_deep
-    cluster: JP2
+    cluster: US2
     visibility: internal
     severity: P1
 
@@ -438,14 +438,6 @@ monitors:
     visibility: internal
     severity: P1
 
-  - id: internal-db-jp2
-    name: PostgreSQL & Redis (JP2)
-    group_key: internal
-    kind: agent_deep
-    cluster: JP2
-    visibility: internal
-    severity: P0
-
   - id: internal-db-us
     name: PostgreSQL & Redis (US)
     group_key: internal
@@ -455,9 +447,9 @@ monitors:
     severity: P0
 
   - id: internal-pot-rsshub
-    name: pot-provider & rsshub (JP2)
+    name: pot-provider & rsshub (US2)
     group_key: internal
     kind: agent_deep
-    cluster: JP2
+    cluster: US2
     visibility: internal
     severity: P2

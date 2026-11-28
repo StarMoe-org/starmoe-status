@@ -1,7 +1,7 @@
 # StarMoe Status
 
 `status.star.moe` is StarMoe's standalone status page, full-stack health monitor, and alerting hub. It runs on an
-isolated AWS Lightsail host, completely separate from the DE, JP1, JP2, and US service clusters.
+isolated AWS Lightsail host, completely separate from the DE, JP1, US, and US2 service clusters.
 
 Design: [docs/design.md](docs/design.md).
 
