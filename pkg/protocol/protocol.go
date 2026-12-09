@@ -132,6 +132,11 @@ type ArgoCDAppStatus struct {
 	SyncStatus   string `json:"sync_status"`
 	HealthStatus string `json:"health_status"`
 	Message      string `json:"message,omitempty"`
+	// Destination is the Application's target cluster (spec.destination.name or .server).
+	Destination string `json:"destination,omitempty"`
+	// InCluster reports whether the Application deploys to the cluster the agent runs in.
+	// Nil means an older agent that did not report it.
+	InCluster *bool `json:"in_cluster,omitempty"`
 }
 
 // DeepCheckResult represents an in-cluster application health check collected by an agent.

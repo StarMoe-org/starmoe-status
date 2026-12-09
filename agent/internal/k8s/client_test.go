@@ -79,8 +79,9 @@ func TestK8sReadOnlyQueries(t *testing.T) {
 		case "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications":
 			_, _ = w.Write([]byte(`{
 				"items": [
-					{"metadata": {"name": "app-ok"}, "status": {"sync": {"status": "Synced"}, "health": {"status": "Healthy"}}},
-					{"metadata": {"name": "app-drift"}, "status": {"sync": {"status": "OutOfSync"}, "health": {"status": "Degraded"}, "health": {"status": "Degraded", "message": "rollout stuck"}}}
+					{"metadata": {"name": "app-ok"}, "spec": {"destination": {"server": "https://kubernetes.default.svc"}}, "status": {"sync": {"status": "Synced"}, "health": {"status": "Healthy"}}},
+					{"metadata": {"name": "app-drift"}, "spec": {"destination": {"server": "https://kubernetes.default.svc"}}, "status": {"sync": {"status": "OutOfSync"}, "health": {"status": "Degraded"}, "health": {"status": "Degraded", "message": "rollout stuck"}}},
+					{"metadata": {"name": "us2-cert-manager"}, "spec": {"destination": {"server": "https://203.0.113.10:6443"}}, "status": {"sync": {"status": "Synced"}, "health": {"status": "Progressing"}}}
 				]
 			}`))
 		default:
@@ -125,7 +126,13 @@ func TestK8sReadOnlyQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListArgoCDUnhealthy error: %v", err)
 	}
-	if len(apps) != 1 || apps[0].Name != "app-drift" || apps[0].SyncStatus != "OutOfSync" {
+	if len(apps) != 2 || apps[0].Name != "app-drift" || apps[0].SyncStatus != "OutOfSync" {
 		t.Fatalf("unexpected argocd apps: %+v", apps)
+	}
+	if apps[0].InCluster == nil || !*apps[0].InCluster {
+		t.Fatalf("expected app-drift in cluster: %+v", apps[0])
+	}
+	if apps[1].Name != "us2-cert-manager" || apps[1].InCluster == nil || *apps[1].InCluster || apps[1].Destination != "https://203.0.113.10:6443" {
+		t.Fatalf("expected us2-cert-manager on a remote cluster: %+v", apps[1])
 	}
 }
