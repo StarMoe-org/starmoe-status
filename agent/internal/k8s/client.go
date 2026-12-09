@@ -362,6 +362,12 @@ type argoAppList struct {
 		Metadata struct {
 			Name string `json:"name"`
 		} `json:"metadata"`
+		Spec struct {
+			Destination struct {
+				Server string `json:"server"`
+				Name   string `json:"name"`
+			} `json:"destination"`
+		} `json:"spec"`
 		Status struct {
 			Sync struct {
 				Status string `json:"status"`
@@ -373,6 +379,12 @@ type argoAppList struct {
 		} `json:"status"`
 	} `json:"items"`
 }
+
+// ArgoCD's names for the cluster it runs in.
+const (
+	argoInClusterServer = "https://kubernetes.default.svc"
+	argoInClusterName   = "in-cluster"
+)
 
 // ListArgoCDUnhealthy returns ArgoCD Applications in namespace `argocd` that are OutOfSync or not Healthy.
 func (c *Client) ListArgoCDUnhealthy(ctx context.Context) ([]protocol.ArgoCDAppStatus, error) {
@@ -390,11 +402,19 @@ func (c *Client) ListArgoCDUnhealthy(ctx context.Context) ([]protocol.ArgoCDAppS
 		syncSt := app.Status.Sync.Status
 		healthSt := app.Status.Health.Status
 		if syncSt != "Synced" || healthSt != "Healthy" {
+			dest := app.Spec.Destination
+			inCluster := strings.TrimRight(dest.Server, "/") == argoInClusterServer || dest.Name == argoInClusterName
+			destination := dest.Name
+			if destination == "" {
+				destination = dest.Server
+			}
 			out = append(out, protocol.ArgoCDAppStatus{
 				Name:         app.Metadata.Name,
 				SyncStatus:   syncSt,
 				HealthStatus: healthSt,
 				Message:      app.Status.Health.Message,
+				Destination:  destination,
+				InCluster:    &inCluster,
 			})
 		}
 	}

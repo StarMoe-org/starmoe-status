@@ -22,7 +22,22 @@ type Ingestor struct {
 	degradedSec int64
 	downSec     int64
 	logger      *slog.Logger
+
+	// ignoreNamespaces holds namespaces whose unhealthy pods do not count toward node health.
+	ignoreNamespaces map[string]bool
+	// nodeThresholds holds the debounce thresholds of each agent_node monitor by ID.
+	nodeThresholds map[string]debounce
 }
+
+// debounce is how many consecutive heartbeats it takes to change a node's state:
+// fail unhealthy ones to leave up, ok healthy ones to return to up.
+type debounce struct {
+	fail int
+	ok   int
+}
+
+// Defaults match the HTTP prober and config.LoadMonitors.
+var defaultNodeDebounce = debounce{fail: 3, ok: 2}
 
 // New creates an Ingestor.
 func New(st *store.Store, al *alert.Engine, cfg *config.Config, logger *slog.Logger) *Ingestor {
@@ -37,12 +52,32 @@ func New(st *store.Store, al *alert.Engine, cfg *config.Config, logger *slog.Log
 	if downSec <= 0 {
 		downSec = 180
 	}
+	ignore := make(map[string]bool, len(cfg.NodeIgnoreNamespaces))
+	for _, ns := range cfg.NodeIgnoreNamespaces {
+		ignore[ns] = true
+	}
+	thresholds := make(map[string]debounce)
+	for _, m := range cfg.Monitors {
+		if m.Kind != protocol.KindAgentNode {
+			continue
+		}
+		d := defaultNodeDebounce
+		if m.FailThreshold > 0 {
+			d.fail = m.FailThreshold
+		}
+		if m.OKThreshold > 0 {
+			d.ok = m.OKThreshold
+		}
+		thresholds[m.ID] = d
+	}
 	return &Ingestor{
-		store:       st,
-		alerts:      al,
-		degradedSec: degSec,
-		downSec:     downSec,
-		logger:      logger,
+		store:            st,
+		alerts:           al,
+		degradedSec:      degSec,
+		downSec:          downSec,
+		logger:           logger,
+		ignoreNamespaces: ignore,
+		nodeThresholds:   thresholds,
 	}
 }
 
@@ -61,9 +96,10 @@ func (in *Ingestor) ProcessHeartbeat(ctx context.Context, payload protocol.Heart
 	}
 
 	// 1. Evaluate cluster node health and update infra-<cluster> monitor.
-	nodeState, nodeMsg := EvaluateNodeHealth(payload)
+	// The stored heartbeat keeps every signal; only the evaluation skips the ignored ones.
+	nodeState, nodeMsg := EvaluateNodeHealth(in.nodeHealthView(payload))
 	infraID := "infra-" + strings.ToLower(payload.Cluster)
-	if err := in.applyMonitorUpdate(ctx, infraID, nodeState, nil, nodeMsg, "", receivedAt); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err := in.applyNodeUpdate(ctx, infraID, nodeState, nodeMsg, receivedAt); err != nil && !errors.Is(err, store.ErrNotFound) {
 		in.logger.Error("update infra monitor failed", "monitor", infraID, "err", err)
 	}
 
@@ -162,6 +198,33 @@ func EvaluateNodeHealth(p protocol.HeartbeatPayload) (string, string) {
 	return protocol.StateUp, "ok"
 }
 
+// nodeHealthView returns the heartbeat without the signals that must not move the
+// node's own health: unhealthy pods in ignored namespaces, and ArgoCD Applications
+// that deploy to another cluster (that cluster's agent reports those workloads).
+func (in *Ingestor) nodeHealthView(p protocol.HeartbeatPayload) protocol.HeartbeatPayload {
+	if len(in.ignoreNamespaces) > 0 && len(p.UnhealthyPods) > 0 {
+		pods := make([]protocol.UnhealthyPod, 0, len(p.UnhealthyPods))
+		for _, pod := range p.UnhealthyPods {
+			if !in.ignoreNamespaces[pod.Namespace] {
+				pods = append(pods, pod)
+			}
+		}
+		p.UnhealthyPods = pods
+	}
+	if len(p.ArgoCDUnhealthy) > 0 {
+		apps := make([]protocol.ArgoCDAppStatus, 0, len(p.ArgoCDUnhealthy))
+		for _, app := range p.ArgoCDUnhealthy {
+			// Older agents do not report InCluster; keep counting their apps.
+			if app.InCluster != nil && !*app.InCluster {
+				continue
+			}
+			apps = append(apps, app)
+		}
+		p.ArgoCDUnhealthy = apps
+	}
+	return p
+}
+
 // RunDeadMansSwitch periodically checks for clusters whose heartbeat has timed out.
 func (in *Ingestor) RunDeadMansSwitch(ctx context.Context) {
 	ticker := time.NewTicker(30 * time.Second)
@@ -214,6 +277,60 @@ func (in *Ingestor) CheckDeadMansSwitch(ctx context.Context, now int64) error {
 	return nil
 }
 
+// applyNodeUpdate records one heartbeat evaluation of an infra node and moves the
+// monitor only after enough consecutive heartbeats agree: debounce.fail unhealthy
+// ones to leave up, debounce.ok healthy ones to return to up. A pod that is briefly
+// not Ready therefore no longer flips the node. Once a node is not up, a change
+// between degraded and down applies at once. Lost heartbeats are handled by the
+// Dead-Man's-Switch, which is already time based and bypasses this.
+func (in *Ingestor) applyNodeUpdate(ctx context.Context, monitorID, evalState, message string, ts int64) error {
+	cur, err := in.store.GetMonitor(ctx, monitorID)
+	if err != nil {
+		return err
+	}
+
+	if err := in.store.RecordCheckSample(ctx, store.CheckSample{
+		MonitorID: monitorID,
+		State:     evalState,
+		Message:   message,
+		CheckedAt: ts,
+	}); err != nil {
+		return err
+	}
+
+	d, ok := in.nodeThresholds[monitorID]
+	if !ok {
+		d = defaultNodeDebounce
+	}
+	prevState := cur.CurrentState
+	nextState := prevState
+	fails, oks := cur.ConsecutiveFails, cur.ConsecutiveOKs
+	msg := message
+
+	if evalState == protocol.StateUp {
+		fails = 0
+		oks++
+		if prevState == protocol.StateUnknown || oks >= d.ok {
+			nextState = protocol.StateUp
+		} else if prevState != protocol.StateUp {
+			msg = fmt.Sprintf("%s (recovering %d/%d)", message, oks, d.ok)
+		}
+	} else {
+		oks = 0
+		fails++
+		if prevState != protocol.StateUp || fails >= d.fail {
+			nextState = evalState
+		} else {
+			msg = fmt.Sprintf("%s (pending %d/%d)", message, fails, d.fail)
+		}
+	}
+
+	if err := in.store.UpdateMonitorState(ctx, monitorID, nextState, fails, oks, nil, msg, "", ts); err != nil {
+		return err
+	}
+	return in.recordTransition(ctx, cur, prevState, nextState, message)
+}
+
 func (in *Ingestor) applyMonitorUpdate(ctx context.Context, monitorID, nextState string, latencyMs *int64, message, metaJSON string, ts int64) error {
 	cur, err := in.store.GetMonitor(ctx, monitorID)
 	if err != nil {
@@ -234,7 +351,11 @@ func (in *Ingestor) applyMonitorUpdate(ctx context.Context, monitorID, nextState
 	if err := in.store.UpdateMonitorState(ctx, monitorID, nextState, 0, 0, latencyMs, message, metaJSON, ts); err != nil {
 		return err
 	}
+	return in.recordTransition(ctx, cur, prevState, nextState, message)
+}
 
+// recordTransition raises an alert transition when a monitor changes state.
+func (in *Ingestor) recordTransition(ctx context.Context, cur *store.MonitorRow, prevState, nextState, message string) error {
 	if nextState != prevState {
 		if prevState == protocol.StateUnknown && nextState == protocol.StateUp {
 			if cur.Kind == protocol.KindAgentNode && cur.Cluster != "" && in.alerts != nil {
@@ -244,7 +365,7 @@ func (in *Ingestor) applyMonitorUpdate(ctx context.Context, monitorID, nextState
 		}
 		if in.alerts != nil {
 			summary := fmt.Sprintf("%s: %s -> %s (%s)", cur.Name, prevState, nextState, message)
-			_, err = in.alerts.RecordTransition(ctx, cur, prevState, nextState, summary, nil)
+			_, err := in.alerts.RecordTransition(ctx, cur, prevState, nextState, summary, nil)
 			return err
 		}
 	}

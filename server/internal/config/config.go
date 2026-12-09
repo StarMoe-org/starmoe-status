@@ -11,6 +11,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// DefaultNodeIgnoreNamespaces is used when NODE_IGNORE_NAMESPACES is unset. The
+// vpngate-proxy namespaces are hand-deployed VPN exits whose rotator recreates
+// the pod on every exit switch; the US one has its own deep check.
+const DefaultNodeIgnoreNamespaces = "vpngate-proxy"
+
 // Config holds runtime configuration loaded from environment variables and monitors.yaml.
 type Config struct {
 	ListenAddr     string
@@ -45,6 +50,10 @@ type Config struct {
 	ProbeIntervalSec     int
 	HeartbeatDegradedSec int
 	HeartbeatDownSec     int
+
+	// NodeIgnoreNamespaces lists namespaces whose unhealthy pods are kept in the
+	// heartbeat record but do not affect infra-<cluster> node health.
+	NodeIgnoreNamespaces []string
 
 	// Parsed monitors.yaml
 	Groups   []GroupConfig
@@ -117,6 +126,7 @@ func Load() (*Config, error) {
 		ProbeIntervalSec:     envInt("PROBE_INTERVAL_SEC", 60),
 		HeartbeatDegradedSec: envInt("HEARTBEAT_DEGRADED_SEC", 120),
 		HeartbeatDownSec:     envInt("HEARTBEAT_DOWN_SEC", 180),
+		NodeIgnoreNamespaces: splitCSV(envOr("NODE_IGNORE_NAMESPACES", DefaultNodeIgnoreNamespaces)),
 	}
 
 	switch cfg.EmailPolicy {

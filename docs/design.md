@@ -178,6 +178,10 @@ starmoe-status/
 ### 4.3 显式排除名单（避免历史遗留产生误报）
 - DE `apps/rip-trigger`（`0/0`）、`apps/ci-relay`（待下线过渡组件）
 - 全部命名空间内 `phase == Succeeded`（`Completed`）的一次性 Job Pod（如 `apps/sw-vacuum-*`）
+- 服务端节点判定忽略 `NODE_IGNORE_NAMESPACES`（默认 `vpngate-proxy`）中的异常 Pod：rotator 每次切换出口都会重建 Pod，未 Ready 的几分钟不代表节点异常（US 的 `vpngate-proxy` 另有深层探针）。这些 Pod 仍记入心跳，可在运维台查看。
+- DE Agent 上报 ArgoCD 应用时附带 `destination` 与 `in_cluster`；节点判定只计部署到本集群的应用，其他集群的应用由该集群自己的 Agent 通过 Pod 状态反映。
+
+节点状态与 HTTP 探针共用防抖阈值（`fail_threshold` 默认 3、`ok_threshold` 默认 2）：连续 3 次心跳异常才离开 `up`，连续 2 次正常才恢复；已非 `up` 时 `degraded` ↔ `down` 立即切换。心跳丢失仍由 Dead-Man's-Switch 按时间判定。
 
 ---
 
