@@ -64,8 +64,12 @@ The server reads its configuration from environment variables (`deploy/lightsail
 ## Deployment
 
 - **Server**: single static Go binary with embedded `web/out`, managed by `systemd` behind `Caddy` on AWS Lightsail
-  (see `deploy/lightsail/`).
-- **Agent**: GitHub Actions builds and publishes multi-arch images to `ghcr.io/starmoe-org/starmoe-status-agent` on
-  every push to `main`; ArgoCD deploys `deploy/k8s/status-agent/` to all 4 clusters with read-only RBAC.
+  (see `deploy/lightsail/`). There is no CD: build the binary (with a fresh `web/out` copied into `server/webdist`), copy it to
+  `/opt/starmoe-status/starmoe-status` and restart `starmoe-status.service`. Merging to `main` does not deploy it.
+- **Agent**: GitHub Actions publishes multi-arch images to `ghcr.io/starmoe-org/starmoe-status-agent` tagged `<sha12>`
+  (and `latest`) on every push to `main`. The clusters run the tag pinned in the infra repo
+  (`cnb.cool/StarMoe-org/infra`: `platform/status-agent`, with each cluster's SOPS-encrypted Secret in
+  `clusters/<name>/status-agent`), which ArgoCD syncs; change the tag there to upgrade. `deploy/k8s/status-agent/` is
+  only a reference copy.
 
 This repository is public. Never commit secrets, tokens, server IPs, private hostnames, or user data; CI runs `gitleaks`.
