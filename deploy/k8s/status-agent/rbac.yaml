@@ -1,3 +1,4 @@
+# Reference copy. The clusters run infra's platform/status-agent (cnb.cool/StarMoe-org/infra), synced by ArgoCD.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

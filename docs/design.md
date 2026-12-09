@@ -29,7 +29,7 @@ StarMoe Status（`status.star.moe`）是 StarMoe 的**独立状态页、全栈�
 | 独立托管节点 | **AWS Lightsail**（Debian + Caddy + systemd，**不安装 k3s**，保持极简单机堡垒） |
 | 服务端技术栈 | **Go**（`net/http` + SQLite WAL 单文件存储 + `embed.FS` 内嵌静态前端），与 `starmoe-connect` 同构 |
 | 前端技术栈 | **Next.js（静态导出 `output: 'export'`）+ React 19 + Tailwind CSS 4**，构建产物打包进 Go 单二进制 |
-| 集群采集 Agent | 极简 Go 程序 `starmoe-status-agent`，同仓库构建并共享协议类型；推送至 GHCR，由 ArgoCD 经 `infra/platform/status-agent/` 统一下发至 DE / JP1 / US / US2 |
+| 集群采集 Agent | 极简 Go 程序 `starmoe-status-agent`，同仓库构建并共享协议类型；推送至 GHCR（标签为 `<sha12>`），由 ArgoCD 按 infra 仓库 `platform/status-agent/`（共用清单，镜像标签在此固定）与 `clusters/<集群>/status-agent/`（SOPS 加密的各集群 Secret）下发至 DE / JP1 / US / US2；合并本仓库不会更新集群 |
 | 管理员认证 | **Cloudflare Access** 保护 `/admin` 与 `/api/admin/*`（彻底脱离 DE `login.star.moe` 与 US `passport.star.moe` 故障域） |
 | 边缘抗大流量 | Cloudflare Cache Rule 缓存 `/api/v1/summary` 30 秒，防止主站大故障时玩家高频刷新压垮 Lightsail |
 | QQ 群告警 | **走 `moebot` 插件**：`starmoe-status` 提供鉴权 SSE 实时事件流 + cursor 补拉 + 状态查询 API，`moebot` 插件主动连接（无需为 `moebot` 暴露公网入站端口）；同时保留可选 HMAC Webhook |
